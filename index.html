@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RC Search & Handover App</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #222; }
+    header {
+      background: #1e293b; color: #fff; padding: 14px 20px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 19px; }
+    header p { margin: 4px 0 0; font-size: 12px; color: #cbd5e1; }
+    .sync-status {
+      display: inline-block; margin-top: 5px; padding: 3px 8px;
+      border-radius: 4px; font-size: 11px; font-weight: bold;
+      background: #334155; color: #38bdf8;
+    }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .container { max-width: 1150px; margin: 18px auto; padding: 0 15px; }
+
+    /* Navigation Tabs */
+    .tabs { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 10px 18px; border: none; border-radius: 6px; cursor: pointer;
+      font-size: 14px; font-weight: bold; background: #e2e8f0; color: #334155;
+    }
+    .tab-btn.active { background: #2563eb; color: #fff; }
+
+    /* Cards & Boxes */
+    .card {
+      background: #fff; padding: 18px; border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 20px;
+    }
+    .hidden { display: none; }
+
+    /* Search & Inputs */
+    .search-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    input, select {
+      padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 14px;
+    }
+    .search-input { flex: 1; min-width: 240px; }
+
+    /* Buttons */
+    .btn {
+      padding: 9px 14px; border: none; border-radius: 6px; cursor: pointer;
+      font-size: 13px; font-weight: bold;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-red { background: #dc2626; color: #fff; }
+    .btn-gray { background: #64748b; color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-cyan { background: #0284c7; color: #fff; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #475569; text-transform: uppercase; font-size: 12px; }
+    tr:hover { background: #f1f5f9; }
+
+    .badge {
+      padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: bold;
+      display: inline-block;
+    }
+    .badge-done { background: #dcfce7; color: #15803d; }
+
+    /* Handover Box */
+    .vehicle-box {
+      background: #eff6ff; border: 1px solid #bfdbfe; padding: 14px;
+      border-radius: 6px; margin-top: 12px;
+    }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px; margin-top: 12px;
+    }
+    label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 4px; color: #334155; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>RC Search &amp; Party Handover Register</h1>
+    <p>Total: <span id="totalCount">0</span> | Pending: <span id="pendingCount">0</span> | Handed Over: <span id="handedCount">0</span></p>
+    <div id="syncStatus" class="sync-status">⏳ Connecting to Google Sheets...</div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-cyan" onclick="loadFromGoogleSheets()">🔄 Refresh Data</button>
+    <button class="btn btn-green" onclick="downloadExcelCSV()">⬇ Download Excel (CSV)</button>
+    <button class="btn btn-amber" onclick="downloadHandedOnlyCSV()">⬇ Download Handover List</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Section Switch Buttons -->
+  <div class="tabs">
+    <button id="btnTabSearch" class="tab-btn active" onclick="showSection('search')">1. RC Search List</button>
+    <button id="btnTabHandover" class="tab-btn" onclick="showSection('handover')">2. RC Hand Over To Party (<span id="tabHandedBadge">0</span>)</button>
+  </div>
+
+  <!-- SECTION 1: RC SEARCH -->
+  <div id="searchSection" class="card">
+    <div class="search-row">
+      <input type="text" id="searchInput" class="search-input" oninput="renderTable()" placeholder="Search Registration No, Mobile No, Owner Name, or Model...">
+      <select id="filterType" onchange="renderTable()">
+        <option value="all">Search All</option>
+        <option value="regNo">Registration Number</option>
+        <option value="mobile">Mobile Number</option>
+        <option value="ownerName">Owner Name</option>
+        <option value="model">Model Name</option>
+      </select>
+      <button class="btn btn-gray" onclick="clearSearch()">Clear</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Sr.</th>
+            <th>Registration No.</th>
+            <th>USER ID</th>
+            <th>Model</th>
+            <th>Owner Name</th>
+            <th>Mobile No.</th>
+            <th>Reg. Date</th>
+            <th>Chassis No.</th>
+            <th>Status / Action</th>
+          </tr>
+        </thead>
+        <tbody id="rcTableBody">
+          <tr><td colspan="9" style="text-align:center; padding:20px; color:#64748b;">Loading records from Google Sheets...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SECTION 2: RC HAND OVER TO PARTY -->
+  <div id="handoverSection" class="card hidden">
+    <h2 style="margin-top:0; font-size:17px;">RC Hand Over To Party</h2>
+
+    <div class="search-row">
+      <input type="text" id="regLookupInput" class="search-input" placeholder="Enter Registration Number (e.g. KA63U5088)..." oninput="findVehicle()">
+      <button class="btn btn-blue" onclick="findVehicle()">Search Reg No</button>
+    </div>
+
+    <div id="handoverFormBox" class="vehicle-box hidden">
+      <div style="font-size:14px; line-height:1.6;">
+        <strong>Reg No:</strong> <span id="vReg">-</span> &nbsp;|&nbsp;
+        <strong>Model:</strong> <span id="vModel">-</span> &nbsp;|&nbsp;
+        <strong>Owner:</strong> <span id="vOwner">-</span> &nbsp;|&nbsp;
+        <strong>Mobile:</strong> <span id="vMobile">-</span>
+      </div>
+
+      <div class="form-grid">
+        <div>
+          <label>Hand Over To (Party Name) *</label>
+          <input type="text" id="partyNameInput" style="width:100%;" placeholder="Enter receiver name">
+        </div>
+        <div>
+          <label>Hand Over Date *</label>
+          <input type="date" id="handoverDateInput" style="width:100%;">
+        </div>
+        <div>
+          <label>Remarks (Optional)</label>
+          <input type="text" id="remarksInput" style="width:100%;" placeholder="e.g. Self / Brother">
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button id="btnSaveHandover" class="btn btn-green" onclick="saveHandover()">Save Hand Over To Party</button>
+        <button class="btn btn-gray" onclick="cancelHandover()">Cancel</button>
+      </div>
+    </div>
+
+    <h3 style="margin-top:24px; font-size:15px;">Handed Over RC List</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Reg. Number</th>
+            <th>Model</th>
+            <th>Owner Name</th>
+            <th>Handed Over To (Party)</th>
+            <th>Date</th>
+            <th>Remarks</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="handoverTableBody">
+          <tr><td colspan="7" style="text-align:center; padding:20px; color:#888;">No RC handed over yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  const WEB_APP_URL = "https://script.google.com/macros/s/AKfycby0MEX0u-wL9333XyVjvVWsTFPaeDTc4qXWnQfSPYjtldPwI07BjSe_lptBTU1H0WkaLw/exec";
+
+  const INITIAL_DATA = [
+    { srNo: 1, regNo: "KA14HB6248", userId: "Bajaj ID", model: "PULSAR 125", ownerName: "Vasunaik R Lamani", mobile: "9380659734", regDate: "06-11-2024", chassisNo: "MD2B68BXXRWB19682", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 2, regNo: "KA63S9081", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "GURUBASAIAH SHAMNOORMATA", mobile: "9663952376", regDate: "28-05-2022", chassisNo: "MD2B35305NCB14104", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 3, regNo: "KA63X0447", userId: "Chetak", model: "CHETAK 2443 URBANE", ownerName: "Roopa Venkatesh Khatwate", mobile: "8951784774", regDate: "03-07-2024", chassisNo: "MD2B35307RCL60462", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 4, regNo: "KA63U4545", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "PRAVEEN MEHARWADE", mobile: "9916609966", regDate: "15-09-2022", chassisNo: "MD2B35308NCE24456", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 5, regNo: "KA63U5088", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "NITIN S LADDHA", mobile: "9886291097", regDate: "22-10-2022", chassisNo: "MD2B35308NCF25724", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 6, regNo: "KA63U5447", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "SACHIN JARTARGHAR", mobile: "9972497007", regDate: "27-10-2022", chassisNo: "MD2B35301NCF27668", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 7, regNo: "KA63U5552", userId: "Bajaj ID", model: "PULSAR NS 125", ownerName: "MUTTAPPA DODDUR", mobile: "6364562900", regDate: "27-10-2022", chassisNo: "MD2B72BX0NCG24524", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 8, regNo: "KA63U6337", userId: "Bajaj ID", model: "PLATINA 110", ownerName: "ASHU NADAF", mobile: "9739111571", regDate: "09-11-2022", chassisNo: "MD2B77AX5NWF23203", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 9, regNo: "KA63U6955", userId: "Bajaj ID", model: "PULSAR RS 200", ownerName: "VEERESH SHIVAYYA RESHMI", mobile: "8747080106", regDate: "21-11-2022", chassisNo: "MD2A55FX6NCG09555", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 10, regNo: "KA63U7219", userId: "Bajaj ID", model: "PULSAR RS 200", ownerName: "BHAVANI KANDLAPALLI", mobile: "9686163973", regDate: "24-11-2022", chassisNo: "MD2A55FX3NCF08070", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 11, regNo: "KA63U7393", userId: "Bajaj ID", model: "PULSAR NS 125", ownerName: "NASIR KARIKATTI", mobile: "8073779294", regDate: "29-11-2022", chassisNo: "MD2B72BX6NCH29312", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 12, regNo: "KA63U7215", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "SANJAY JUGRAJ MANDOT", mobile: "9448064947", regDate: "24-11-2022", chassisNo: "MD2B35301NCD20309", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 13, regNo: "KA63U9315", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "PRAMOD WALI", mobile: "8095943462", regDate: "23-01-2023", chassisNo: "MD2B3530XNCH35936", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 14, regNo: "KA63U4282", userId: "Bajaj ID", model: "PULSAR NS 200", ownerName: "SHIVAYOGI H KARUDI", mobile: "8088801837", regDate: "08-10-2022", chassisNo: "MD2A36FX4NCG38547", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 15, regNo: "KA63U4135", userId: "Bajaj ID", model: "CT 110 X", ownerName: "SUNIL SHIVAPUR", mobile: "9071288242", regDate: "06-10-2022", chassisNo: "MD2B85AX0NWF30478", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 16, regNo: "KA63V0327", userId: "Bajaj ID", model: "PULSAR P 150", ownerName: "RAVICHANDRA KUPPAST", mobile: "8746971632", regDate: "11-02-2023", chassisNo: "MD2A89CX4NCJ10446", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 17, regNo: "KA63V0008", userId: "Bajaj ID", model: "PULSAR 150 DTS I", ownerName: "KRISHNA YALLAPPA NAGANNAVAR", mobile: "9741965879", regDate: "04-02-2023", chassisNo: "MD2A11CX9PCK21373", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 18, regNo: "KA63V1417", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "ABDUL WAHAB TINMAKER", mobile: "8050648534", regDate: "08-03-2023", chassisNo: "MD2B35304PCL44099", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 19, regNo: "KA63V2397", userId: "Bajaj ID", model: "PULSAR 150 DTS I", ownerName: "BHAGYASHRI SHAPUR", mobile: "9110635593", regDate: "28-03-2023", chassisNo: "MD2A11CX6PCM36726", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 20, regNo: "KA63V2810", userId: "Bajaj ID", model: "PULSAR 150 DTS I", ownerName: "MABUSAB SAIDUNAVAR", mobile: "6361324741", regDate: "03-04-2023", chassisNo: "MD2A11CX1PCM38819", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 21, regNo: "KA63V6027", userId: "Bajaj ID", model: "PULSAR NS 125", ownerName: "MANJUNATH DODDAMANI", mobile: "9964363422", regDate: "14-06-2023", chassisNo: "MD2B72BX4PCB57126", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 22, regNo: "KA63V5697", userId: "Bajaj ID", model: "PLATINA 100 ES", ownerName: "RAKSHAUM MEDICAL DEVICES PVT LTD", mobile: "7353031087", regDate: "07-06-2023", chassisNo: "MD2A76AX2PWA12833", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 23, regNo: "KA63U3882", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "MANJUNATH VITTAL KATWA", mobile: "9591405541", regDate: "01-10-2022", chassisNo: "MD2B3530XNCF26132", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 24, regNo: "KA63V7782", userId: "Bajaj ID", model: "PULSAR NS 125", ownerName: "VIJAY M MIRIYALA", mobile: "9742446016", regDate: "22-07-2023", chassisNo: "MD2B72BX3PCD74893", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 25, regNo: "KA63V8200", userId: "KTM", model: "KTM ADVENTURE 390", ownerName: "VISHWA NADAR", mobile: "9972718839", regDate: "03-08-2023", chassisNo: "MD2JGJXD4PN203589", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 26, regNo: "KA63V5243", userId: "Chetak", model: "CHETAK 2413 PREMIUM", ownerName: "SHARMILA SHIRASAGI", mobile: "9880853456", regDate: "29-05-2023", chassisNo: "MD2B35300PCB57655", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 27, regNo: "KA63U3550", userId: "KTM", model: "KTM 250 DUKE", ownerName: "ABDUL WAHAB A TINMAKER", mobile: "", regDate: "26-09-2022", chassisNo: "MD2JPEXF2NC085012", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 28, regNo: "KA63V1603", userId: "Bajaj ID", model: "PULSAR NS 125", ownerName: "NAGARAJ D PUJARA", mobile: "8861882407", regDate: "14-03-2023", chassisNo: "MD2B72BX8PCL27307", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 29, regNo: "KA63V2377", userId: "Bajaj ID", model: "PULSAR NS 125", ownerName: "MANJUNATH BASAVARAJ PATIL", mobile: "9731157193", regDate: "28-03-2023", chassisNo: "MD2B72BXXPCM33063", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 30, regNo: "KA63V1752", userId: "KTM", model: "KTM 390 DUKE", ownerName: "BASAVARAJESHWARI PATIL", mobile: "8792175732", regDate: "17-03-2023", chassisNo: "MD2JPJXK1PC209277", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 31, regNo: "KA63V4151", userId: "Bajaj ID", model: "PULSAR RS 200", ownerName: "JEEVAN KHANAPUR", mobile: "9019648160", regDate: "03-05-2023", chassisNo: "MD2A55FX2PCA15080", status: "Pending", partyName: "", handoverDate: "", remarks: "" },
+    { srNo: 32, regNo: "KA63V4809", userId: "KTM", model: "KTM 200 DUKE", ownerName: "MOHAMMED FAROOQ ETI", mobile: "9945039159", regDate: "20-05-2023", chassisNo: "MD2JPCXA6PC036715", status: "Pending", partyName: "", handoverDate: "", remarks: "" }
+  ];
+
+  let rcList = [];
+  let selectedReg = null;
+
+  function setStatus(msg, color = "#38bdf8") {
+    const el = document.getElementById("syncStatus");
+    el.textContent = msg;
+    el.style.color = color;
+  }
+
+  async function loadFromGoogleSheets() {
+    setStatus("⏳ Syncing from Google Sheets...", "#38bdf8");
+    try {
+      const response = await fetch(WEB_APP_URL);
+      const data = await response.json();
+
+      if (Array.isArray(data) && data.length > 0) {
+        rcList = data;
+        setStatus("✅ Synced with Google Sheets (" + new Date().toLocaleTimeString() + ")", "#4ade80");
+      } else {
+        rcList = INITIAL_DATA;
+        setStatus("⚠️ Google Sheet khali hai — Local fallback data dikh raha hai", "#fbbf24");
+      }
+    } catch (err) {
+      console.error("Fetch Error:", err);
+      rcList = INITIAL_DATA;
+      setStatus("❌ Sync Failed! Apps Script mein 'Anyone' access check karein", "#f87171");
+    }
+
+    updateStats();
+    renderTable();
+    renderHandoverList();
+  }
+
+  async function updateRecordInGoogleSheets(record) {
+    setStatus("⏳ Saving to Google Sheets...", "#fbbf24");
+    try {
+      const response = await fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(record)
+      });
+      const result = await response.json();
+      if (result.success) {
+        setStatus("✅ Saved to Google Sheets (" + new Date().toLocaleTimeString() + ")", "#4ade80");
+        return true;
+      } else {
+        throw new Error("Server returned false");
+      }
+    } catch (err) {
+      console.error("Save Error:", err);
+      setStatus("❌ Save Failed! Dobara try karein", "#f87171");
+      alert("Google Sheet mein save nahi ho paya. Apps Script permission ('Anyone') check karein.");
+      return false;
+    }
+  }
+
+  function updateStats() {
+    const total = rcList.length;
+    const handed = rcList.filter(r => r.status === "Handed Over").length;
+    document.getElementById("totalCount").textContent = total;
+    document.getElementById("pendingCount").textContent = total - handed;
+    document.getElementById("handedCount").textContent = handed;
+    document.getElementById("tabHandedBadge").textContent = handed;
+  }
+
+  function showSection(name) {
+    document.getElementById("searchSection").classList.toggle("hidden", name !== "search");
+    document.getElementById("handoverSection").classList.toggle("hidden", name !== "handover");
+    document.getElementById("btnTabSearch").classList.toggle("active", name === "search");
+    document.getElementById("btnTabHandover").classList.toggle("active", name === "handover");
+    if (name === "search") renderTable();
+    if (name === "handover") renderHandoverList();
+  }
+
+  function clearSearch() {
+    document.getElementById("searchInput").value = "";
+    renderTable();
+  }
+
+  function renderTable() {
+    const q = document.getElementById("searchInput").value.trim().toLowerCase();
+    const type = document.getElementById("filterType").value;
+
+    const filtered = rcList.filter(item => {
+      if (!q) return true;
+      if (type === "regNo") return String(item.regNo).toLowerCase().includes(q);
+      if (type === "mobile") return String(item.mobile).toLowerCase().includes(q);
+      if (type === "ownerName") return String(item.ownerName).toLowerCase().includes(q);
+      if (type === "model") return String(item.model).toLowerCase().includes(q);
+      return (
+        String(item.regNo).toLowerCase().includes(q) ||
+        String(item.mobile).toLowerCase().includes(q) ||
+        String(item.ownerName).toLowerCase().includes(q) ||
+        String(item.model).toLowerCase().includes(q)
+      );
+    });
+
+    const tbody = document.getElementById("rcTableBody");
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#888;">No record found</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(item => `
+      <tr>
+        <td>${item.srNo}</td>
+        <td><strong>${item.regNo}</strong></td>
+        <td>${item.userId}</td>
+        <td>${item.model}</td>
+        <td>${item.ownerName}</td>
+        <td>${item.mobile || "-"}</td>
+        <td>${item.regDate}</td>
+        <td>${item.chassisNo}</td>
+        <td>
+          ${item.status === "Handed Over"
+            ? '<span class="badge badge-done">Handed Over</span>'
+            : `<button class="btn btn-blue" onclick="openHandoverFor('${item.regNo}')">Hand Over</button>`
+          }
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  function openHandoverFor(regNo) {
+    showSection("handover");
+    document.getElementById("regLookupInput").value = regNo;
+    findVehicle();
+  }
+
+  function findVehicle() {
+    const val = document.getElementById("regLookupInput").value.trim().toUpperCase();
+    const box = document.getElementById("handoverFormBox");
+    if (!val) {
+      box.classList.add("hidden");
+      return;
+    }
+    const found = rcList.find(r => String(r.regNo).toUpperCase() === val) ||
+                  rcList.find(r => String(r.regNo).toUpperCase().includes(val));
+
+    if (!found) {
+      box.classList.add("hidden");
+      return;
+    }
+
+    selectedReg = found.regNo;
+    document.getElementById("vReg").textContent = found.regNo;
+    document.getElementById("vModel").textContent = found.model;
+    document.getElementById("vOwner").textContent = found.ownerName;
+    document.getElementById("vMobile").textContent = found.mobile || "N/A";
+    document.getElementById("partyNameInput").value = found.partyName || found.ownerName;
+    document.getElementById("handoverDateInput").value = found.handoverDate || new Date().toISOString().split("T")[0];
+    document.getElementById("remarksInput").value = found.remarks || "";
+    box.classList.remove("hidden");
+  }
+
+  function cancelHandover() {
+    selectedReg = null;
+    document.getElementById("regLookupInput").value = "";
+    document.getElementById("handoverFormBox").classList.add("hidden");
+  }
+
+  async function saveHandover() {
+    if (!selectedReg) return;
+    const party = document.getElementById("partyNameInput").value.trim();
+    const date = document.getElementById("handoverDateInput").value;
+    const remarks = document.getElementById("remarksInput").value.trim();
+
+    if (!party) {
+      alert("Please enter Party Name!");
+      return;
+    }
+
+    const btn = document.getElementById("btnSaveHandover");
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+
+    const updatedPayload = {
+      regNo: selectedReg,
+      status: "Handed Over",
+      partyName: party,
+      handoverDate: date,
+      remarks: remarks
+    };
+
+    const ok = await updateRecordInGoogleSheets(updatedPayload);
+    btn.disabled = false;
+    btn.textContent = "Save Hand Over To Party";
+
+    if (ok) {
+      const idx = rcList.findIndex(r => r.regNo === selectedReg);
+      if (idx !== -1) {
+        rcList[idx].status = "Handed Over";
+        rcList[idx].partyName = party;
+        rcList[idx].handoverDate = date;
+        rcList[idx].remarks = remarks;
+      }
+      updateStats();
+      cancelHandover();
+      renderHandoverList();
+      renderTable();
+    }
+  }
+
+  async function undoHandover(regNo) {
+    if (!confirm("Undo handover for " + regNo + "?")) return;
+
+    const resetPayload = {
+      regNo: regNo,
+      status: "Pending",
+      partyName: "",
+      handoverDate: "",
+      remarks: ""
+    };
+
+    const ok = await updateRecordInGoogleSheets(resetPayload);
+    if (ok) {
+      const idx = rcList.findIndex(r => r.regNo === regNo);
+      if (idx !== -1) {
+        rcList[idx].status = "Pending";
+        rcList[idx].partyName = "";
+        rcList[idx].handoverDate = "";
+        rcList[idx].remarks = "";
+      }
+      updateStats();
+      renderHandoverList();
+      renderTable();
+    }
+  }
+
+  function renderHandoverList() {
+    const handed = rcList.filter(r => r.status === "Handed Over");
+    const tbody = document.getElementById("handoverTableBody");
+    if (handed.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:#888;">No RC handed over yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = handed.map(item => `
+      <tr>
+        <td><strong>${item.regNo}</strong></td>
+        <td>${item.model}</td>
+        <td>${item.ownerName}</td>
+        <td><strong style="color:#15803d;">${item.partyName}</strong></td>
+        <td>${item.handoverDate}</td>
+        <td>${item.remarks || "-"}</td>
+        <td><button class="btn btn-red" onclick="undoHandover('${item.regNo}')">Undo</button></td>
+      </tr>
+    `).join("");
+  }
+
+  function triggerFileDownload(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function toCSV(rows) {
+    const headers = ["Sr. No.", "Registration Number", "USER ID", "Model", "Owner Name", "Mobile Number", "Date of Registration", "Chassis Number", "Status", "Handed Over To", "Handover Date", "Remarks"];
+    const lines = [headers.join(",")];
+    rows.forEach(r => {
+      const vals = [r.srNo, r.regNo, r.userId, r.model, r.ownerName, r.mobile, r.regDate, r.chassisNo, r.status, r.partyName, r.handoverDate, r.remarks]
+        .map(v => `"${String(v || "").replace(/"/g, '""')}"`);
+      lines.push(vals.join(","));
+    });
+    return "\uFEFF" + lines.join("\n");
+  }
+
+  function downloadExcelCSV() {
+    triggerFileDownload(toCSV(rcList), "All_RC_Report.csv", "text/csv;charset=utf-8;");
+  }
+
+  function downloadHandedOnlyCSV() {
+    const handed = rcList.filter(r => r.status === "Handed Over");
+    if (handed.length === 0) {
+      alert("Abhi tak koi RC Hand Over nahi hua hai.");
+      return;
+    }
+    triggerFileDownload(toCSV(handed), "RC_Handed_Over_List.csv", "text/csv;charset=utf-8;");
+  }
+
+  // Page load hote hi Google Sheets se data fetch karein
+  loadFromGoogleSheets();
+</script>
+
+</body>
+</html>
